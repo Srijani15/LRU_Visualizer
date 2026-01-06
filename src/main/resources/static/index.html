@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LRU Cache Visualizer</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+<style>
+* {
+    box-sizing: border-box;
+    font-family: 'Poppins', sans-serif;
+}
+
+body {
+    margin: 0;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    min-height: 100vh;
+    padding: 40px;
+    color: white;
+}
+
+.app {
+    max-width: 900px;
+    margin: auto;
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(12px);
+    border-radius: 16px;
+    padding: 30px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 10px;
+}
+
+.subtitle {
+    text-align: center;
+    opacity: 0.9;
+    margin-bottom: 30px;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 25px;
+}
+
+input {
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    width: 120px;
+    outline: none;
+}
+
+button {
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.put {
+    background: #00e676;
+    color: #004d2b;
+}
+
+.get {
+    background: #40c4ff;
+    color: #00334d;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin-bottom: 30px;
+}
+
+.stat-card {
+    background: rgba(255,255,255,0.25);
+    border-radius: 12px;
+    padding: 15px;
+    text-align: center;
+}
+
+.stat-card h3 {
+    margin: 0;
+    font-size: 14px;
+    opacity: 0.85;
+}
+
+.stat-card p {
+    font-size: 24px;
+    margin: 5px 0 0;
+    font-weight: bold;
+}
+
+.cache-wrapper {
+    text-align: center;
+}
+
+.flow {
+    margin-bottom: 10px;
+    font-size: 14px;
+    opacity: 0.9;
+}
+
+.cache {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.node {
+    width: 110px;
+    height: 80px;
+    background: rgba(255,255,255,0.9);
+    color: #333;
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    transition: all 0.4s ease;
+}
+
+.node.mru {
+    border: 3px solid #00e676;
+    transform: scale(1.1);
+}
+
+.node.lru {
+    border: 3px solid #ff5252;
+}
+
+.node .key {
+    font-weight: 600;
+}
+
+.node .value {
+    font-size: 14px;
+    opacity: 0.8;
+}
+
+.arrow {
+    font-size: 24px;
+    opacity: 0.7;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+    <h1>LRU Cache Visualizer</h1>
+    <div class="subtitle">Interactive visualization of Least Recently Used cache</div>
+
+    <!-- 🔹 Capacity Init (NEW, but minimal) -->
+    <div class="controls">
+        <input id="capacity" placeholder="Capacity">
+        <button class="put" onclick="init()">Initialize</button>
+    </div>
+
+    <div class="controls">
+        <input id="key" placeholder="Key" disabled>
+        <input id="value" placeholder="Value" disabled>
+        <button class="put" onclick="put()" disabled>PUT</button>
+        <button class="get" onclick="get()" disabled>GET</button>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="cache-wrapper">
+        <div class="flow">🟢 MRU → LRU 🔴</div>
+        <div class="cache" id="cache"></div>
+    </div>
+</div>
+
+<script>
+function init() {
+    const cap = document.getElementById("capacity").value;
+    if (!cap || cap <= 0) {
+        alert("Enter valid capacity");
+        return;
+    }
+
+    fetch(`/cache/init?capacity=${cap}`, { method: 'POST' })
+        .then(() => {
+            document.getElementById("key").disabled = false;
+            document.getElementById("value").disabled = false;
+            document.querySelectorAll("button")[1].disabled = false;
+            document.querySelectorAll("button")[2].disabled = false;
+            refresh();
+        });
+}
+
+function put() {
+    fetch(`/cache/put?key=${key.value}&value=${value.value}`, { method: 'POST' })
+        .then(refresh);
+}
+
+function get() {
+    fetch(`/cache/get?key=${key.value}`)
+        .then(res => res.text())
+        .then(v => alert(v == -1 ? "❌ Cache Miss" : "✅ Value = " + v))
+        .then(refresh);
+}
+
+function refresh() {
+    Promise.all([
+        fetch('/cache/data').then(r => r.json()),
+        fetch('/cache/stats').then(r => r.json())
+    ]).then(([data, stats]) => {
+
+        document.getElementById("stats").innerHTML = `
+            <div class="stat-card">
+                <h3>Cache Size</h3>
+                <p>${stats.size} / ${stats.capacity}</p>
+            </div>
+            <div class="stat-card">
+                <h3>Hits</h3>
+                <p>${stats.hits}</p>
+            </div>
+            <div class="stat-card">
+                <h3>Misses</h3>
+                <p>${stats.misses}</p>
+            </div>
+        `;
+
+        const cacheDiv = document.getElementById("cache");
+        cacheDiv.innerHTML = "";
+
+        data.forEach((item, i) => {
+            const node = document.createElement("div");
+            node.className = "node";
+            node.innerHTML = `
+                <div class="key">Key: ${item.key}</div>
+                <div class="value">Value: ${item.value}</div>
+            `;
+
+            if (i === 0) node.classList.add("mru");
+            if (i === data.length - 1) node.classList.add("lru");
+
+            cacheDiv.appendChild(node);
+
+            if (i < data.length - 1) {
+                const arrow = document.createElement("div");
+                arrow.className = "arrow";
+                arrow.innerHTML = "→";
+                cacheDiv.appendChild(arrow);
+            }
+        });
+    });
+}
+</script>
+
+</body>
+</html>
